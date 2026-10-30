@@ -8,6 +8,9 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Rendering;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using System;
+using System.Linq;
+using System.Threading.Tasks;
 
 namespace CampusEvents.Controllers;
 
@@ -16,15 +19,18 @@ public class EventsController : Controller
 	private readonly ILogger<EventsController> _logger;
 	private readonly ApplicationDbContext _context;
 	private readonly UserManager<ApplicationUser> _userManager;
+	private readonly TimeProvider _timeProvider; // NUEVO
 
 	public EventsController(
 			ILogger<EventsController> logger,
 			ApplicationDbContext context,
-			UserManager<ApplicationUser> userManager)
+			UserManager<ApplicationUser> userManager,
+			TimeProvider timeProvider) // NUEVO
 	{
 		_logger = logger;
 		_context = context;
 		_userManager = userManager;
+		_timeProvider = timeProvider; // NUEVO
 	}
 
 	// --- LECCIÓN 3: Catálogo Público ---
@@ -73,18 +79,14 @@ public class EventsController : Controller
 		return View(viewModel);
 	}
 
-	// --- LECCIÓN 2: Detalles ---
+	// --- LECCIÓN 2/6: Detalles (Publicados o Cancelados) ---
 	public async Task<IActionResult> Details(int id)
 	{
 		var eventItem = await _context.Events
 				.AsNoTracking().Include(e => e.Category).Include(e => e.Organizer)
-				.SingleOrDefaultAsync(e => e.Id == id && e.Status == EventStatus.Published);
+				.SingleOrDefaultAsync(e => e.Id == id && (e.Status == EventStatus.Published || e.Status == EventStatus.Cancelled));
 
-		if (eventItem is null)
-		{
-			Response.StatusCode = 404;
-			return View("EventNotFound");
-		}
+		if (eventItem is null) return EventNotFound();
 		return View(eventItem);
 	}
 
@@ -122,7 +124,6 @@ public class EventsController : Controller
 	public async Task<IActionResult> Create(EventInputModel model)
 	{
 		await ValidateCategoryAsync(model);
-
 		if (!ModelState.IsValid)
 		{
 			await PopulateCategoryOptionsAsync(model);
@@ -141,8 +142,8 @@ public class EventsController : Controller
 			StartDateTime = model.StartDateTime!.Value,
 			EndDateTime = model.EndDateTime!.Value,
 			Capacity = model.Capacity!.Value,
-			OrganizerId = organizer.Id, // Asignado por el servidor
-			Status = EventStatus.Draft  // Asignado por el servidor
+			OrganizerId = organizer.Id,
+			Status = EventStatus.Draft
 		};
 
 		_context.Events.Add(eventItem);
@@ -151,7 +152,111 @@ public class EventsController : Controller
 		return RedirectToAction(nameof(Manage));
 	}
 
-	// --- LECCIÓN 5: Editar Evento (Solo Borradores propios) ---
+	// --- LECCIÓN 6: Publicar Evento ---
+	[HttpPost]
+	[Authorize(Roles = RoleNames.Organizer)]
+	[ValidateAntiForgeryToken]
+	public async Task<IActionResult> Publish(int id)
+	{
+		var organizer = await _userManager.GetUserAsync(User);
+		if (organizer is null) return Challenge();
+
+		var eventItem = await _context.Events.FirstOrDefaultAsync(item => item.Id == id && item.OrganizerId == organizer.Id);
+		if (eventItem is null) return EventNotFound();
+
+		if (eventItem.Status != EventStatus.Draft)
+		{
+			TempData["ErrorMessage"] = "Only a Draft Event can be published.";
+			return RedirectToAction(nameof(Manage));
+		}
+
+		var now = _timeProvider.GetLocalNow().DateTime;
+		if (eventItem.StartDateTime <= now)
+		{
+			TempData["ErrorMessage"] = "A Draft Event can be published only before its start date and time.";
+			return RedirectToAction(nameof(Manage));
+		}
+
+		eventItem.Status = EventStatus.Published;
+		await _context.SaveChangesAsync();
+		TempData["StatusMessage"] = $"{eventItem.Title} was published.";
+		return RedirectToAction(nameof(Manage));
+	}
+
+	// --- LECCIÓN 6: Cancelar Evento ---
+	[HttpPost]
+	[Authorize(Roles = RoleNames.Organizer)]
+	[ValidateAntiForgeryToken]
+	public async Task<IActionResult> Cancel(int id)
+	{
+		var organizer = await _userManager.GetUserAsync(User);
+		if (organizer is null) return Challenge();
+
+		var eventItem = await _context.Events.FirstOrDefaultAsync(item => item.Id == id && item.OrganizerId == organizer.Id);
+		if (eventItem is null) return EventNotFound();
+
+		if (eventItem.Status != EventStatus.Published)
+		{
+			TempData["ErrorMessage"] = "Only a Published Event can be cancelled.";
+			return RedirectToAction(nameof(Manage));
+		}
+
+		var now = _timeProvider.GetLocalNow().DateTime;
+		if (eventItem.StartDateTime <= now)
+		{
+			TempData["ErrorMessage"] = "A Published Event can be cancelled only before it starts.";
+			return RedirectToAction(nameof(Manage));
+		}
+
+		eventItem.Status = EventStatus.Cancelled;
+		await _context.SaveChangesAsync();
+		TempData["StatusMessage"] = $"{eventItem.Title} was cancelled.";
+		return RedirectToAction(nameof(Manage));
+	}
+
+	// --- LECCIÓN 6: Confirmación de Eliminación (GET) ---
+	[HttpGet]
+	[Authorize(Roles = RoleNames.Organizer)]
+	public async Task<IActionResult> Delete(int id)
+	{
+		var organizer = await _userManager.GetUserAsync(User);
+		if (organizer is null) return Challenge();
+
+		var eventItem = await _context.Events
+				.AsNoTracking()
+				.Include(item => item.Category)
+				.FirstOrDefaultAsync(item => item.Id == id && item.OrganizerId == organizer.Id && item.Status == EventStatus.Draft);
+
+		if (eventItem is null) return EventNotFound();
+
+		return View(eventItem);
+	}
+
+	// --- LECCIÓN 6: Eliminación Definitiva (POST) ---
+	[HttpPost]
+	[Authorize(Roles = RoleNames.Organizer)]
+	[ValidateAntiForgeryToken]
+	public async Task<IActionResult> DeleteConfirmed(int id)
+	{
+		var organizer = await _userManager.GetUserAsync(User);
+		if (organizer is null) return Challenge();
+
+		var eventItem = await _context.Events.FirstOrDefaultAsync(item => item.Id == id && item.OrganizerId == organizer.Id);
+		if (eventItem is null) return EventNotFound();
+
+		if (eventItem.Status != EventStatus.Draft)
+		{
+			TempData["ErrorMessage"] = "Only a Draft Event can be permanently deleted.";
+			return RedirectToAction(nameof(Manage));
+		}
+
+		_context.Events.Remove(eventItem);
+		await _context.SaveChangesAsync();
+		TempData["StatusMessage"] = $"{eventItem.Title} was permanently deleted.";
+		return RedirectToAction(nameof(Manage));
+	}
+
+	// --- LECCIÓN 5/6: Editar Evento (Draft y Published) ---
 	[HttpGet]
 	[Authorize(Roles = RoleNames.Organizer)]
 	public async Task<IActionResult> Edit(int id)
@@ -161,9 +266,17 @@ public class EventsController : Controller
 
 		var eventItem = await _context.Events
 				.AsNoTracking()
-				.FirstOrDefaultAsync(e => e.Id == id && e.OrganizerId == organizer.Id && e.Status == EventStatus.Draft);
+				.FirstOrDefaultAsync(item => item.Id == id && item.OrganizerId == organizer.Id);
 
-		if (eventItem is null) return NotFound();
+		if (eventItem is null) return EventNotFound();
+
+		if (eventItem.Status == EventStatus.Cancelled)
+		{
+			TempData["ErrorMessage"] = "A Cancelled Event can no longer be edited.";
+			return RedirectToAction(nameof(Manage));
+		}
+
+		if (eventItem.Status != EventStatus.Draft && eventItem.Status != EventStatus.Published) return EventNotFound();
 
 		var model = new EventInputModel
 		{
@@ -188,13 +301,18 @@ public class EventsController : Controller
 		var organizer = await _userManager.GetUserAsync(User);
 		if (organizer is null) return Challenge();
 
-		var eventItem = await _context.Events
-				.FirstOrDefaultAsync(e => e.Id == id && e.OrganizerId == organizer.Id && e.Status == EventStatus.Draft);
+		var eventItem = await _context.Events.FirstOrDefaultAsync(item => item.Id == id && item.OrganizerId == organizer.Id);
+		if (eventItem is null) return EventNotFound();
 
-		if (eventItem is null) return NotFound();
+		if (eventItem.Status == EventStatus.Cancelled)
+		{
+			TempData["ErrorMessage"] = "A Cancelled Event can no longer be edited.";
+			return RedirectToAction(nameof(Manage));
+		}
+
+		if (eventItem.Status != EventStatus.Draft && eventItem.Status != EventStatus.Published) return EventNotFound();
 
 		await ValidateCategoryAsync(model);
-
 		if (!ModelState.IsValid)
 		{
 			await PopulateCategoryOptionsAsync(model);
@@ -210,6 +328,7 @@ public class EventsController : Controller
 		eventItem.Capacity = model.Capacity!.Value;
 
 		await _context.SaveChangesAsync();
+		TempData["StatusMessage"] = $"{eventItem.Title} was updated.";
 		return RedirectToAction(nameof(Manage));
 	}
 
@@ -229,5 +348,11 @@ public class EventsController : Controller
 		{
 			ModelState.AddModelError(nameof(model.CategoryId), "Select an existing Category.");
 		}
+	}
+
+	private IActionResult EventNotFound()
+	{
+		Response.StatusCode = 404;
+		return View("EventNotFound");
 	}
 }

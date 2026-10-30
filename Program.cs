@@ -5,14 +5,20 @@ using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// 1. Registrar servicios base
 builder.Services.AddControllersWithViews();
 
+// 2. Registrar el Reloj (NUEVO PARA LECCIÓN 6)
+builder.Services.AddSingleton(TimeProvider.System);
+
+// 3. Configurar la Base de Datos
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection")
     ?? throw new InvalidOperationException("Connection string 'DefaultConnection' was not found.");
 
 builder.Services.AddDbContext<ApplicationDbContext>(options =>
     options.UseSqlServer(connectionString));
 
+// 4. Configurar Identity
 builder.Services.AddIdentity<ApplicationUser, IdentityRole>(options =>
 {
     options.User.RequireUniqueEmail = true;
@@ -32,6 +38,7 @@ builder.Services.ConfigureApplicationCookie(options =>
 
 var app = builder.Build();
 
+// 5. Middleware
 if (!app.Environment.IsDevelopment())
 {
     app.UseExceptionHandler("/Home/Error");
@@ -41,13 +48,14 @@ if (!app.Environment.IsDevelopment())
 app.UseHttpsRedirection();
 app.UseStaticFiles();
 app.UseRouting();
-app.UseAuthentication(); // Middleware de Autenticación (NUEVO)
-app.UseAuthorization();  // Middleware de Autorización
+app.UseAuthentication();
+app.UseAuthorization();
 
 app.MapControllerRoute(
     name: "default",
     pattern: "{controller=Home}/{action=Index}/{id?}");
 
+// 6. Datos de prueba
 if (app.Environment.IsDevelopment())
 {
     using var scope = app.Services.CreateScope();
@@ -55,7 +63,7 @@ if (app.Environment.IsDevelopment())
     var context = services.GetRequiredService<ApplicationDbContext>();
 
     await DbInitializer.SeedAsync(context);
-    await IdentitySeedData.SeedAsync(services, builder.Configuration); // Llama al Inicializador de Identidad
+    await IdentitySeedData.SeedAsync(services, builder.Configuration);
 }
 
 app.Run();
