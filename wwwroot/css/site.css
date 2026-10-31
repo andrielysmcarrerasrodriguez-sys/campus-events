@@ -114,7 +114,7 @@ select:focus-visible {
   background: #f6f8fa;
 }
 
-/* Estilos para Formularios de Cuenta (Login/Registro) */
+/* Estilos para Formularios de Cuenta */
 .account-form {
   width: min(100%, 32rem);
   display: grid;
@@ -141,6 +141,7 @@ select:focus-visible {
   font: inherit;
 }
 
+/* Botones Generales */
 .button-primary,
 .button-secondary {
   display: inline-flex;
@@ -165,6 +166,27 @@ select:focus-visible {
   color: #1f2328;
 }
 
+/* Botón de Peligro (Eliminar/Cancelar) */
+.button-danger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.5rem;
+  padding: 0.55rem 0.8rem;
+  border: 1px solid #9a0007;
+  border-radius: 0.25rem;
+  font: inherit;
+  text-decoration: none;
+  cursor: pointer;
+  color: #ffffff;
+  background-color: #9a0007;
+}
+
+.button-danger:hover {
+  background-color: #7a0005;
+}
+
+/* Mensajes de Validación */
 .validation-summary,
 .validation-message {
   color: #9a0007;
@@ -173,6 +195,25 @@ select:focus-visible {
 .validation-summary:empty,
 .validation-message:empty {
   display: none;
+}
+
+/* Mensajes de Éxito y Error (Lección 6) */
+.status-message {
+  padding: 0.75rem 1rem;
+  margin-bottom: 1rem;
+  border: 1px solid #2e7d32;
+  border-radius: 0.35rem;
+  background-color: #edf7ed;
+  color: #1e4620;
+}
+
+.error-message {
+  padding: 0.75rem 1rem;
+  margin-bottom: 1rem;
+  border: 1px solid #9a0007;
+  border-radius: 0.35rem;
+  background-color: #fdeded;
+  color: #5f2120;
 }
 
 /* Estilos del Catálogo (Lección 3) */
@@ -281,7 +322,7 @@ select:focus-visible {
   border: 0;
 }
 
-/* Estilos del Panel de Organizador (Lección 5) */
+/* Estilos del Panel de Organizador (Lección 5/6) */
 .page-heading {
   display: flex;
   flex-wrap: wrap;
@@ -339,7 +380,26 @@ select:focus-visible {
   margin: 0;
 }
 
-/* Estilos de Formularios de Eventos (Lección 5) */
+.event-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.event-action-form {
+  margin: 0;
+}
+
+.confirmation-panel {
+  max-width: 42rem;
+  padding: 1rem;
+  border: 1px solid #9a0007;
+  border-radius: 0.35rem;
+  background-color: #fdeded;
+}
+
+/* Formularios de Eventos */
 .event-form {
   width: min(100%, 42rem);
   display: grid;
