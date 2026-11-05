@@ -19,18 +19,18 @@ public class EventsController : Controller
 	private readonly ILogger<EventsController> _logger;
 	private readonly ApplicationDbContext _context;
 	private readonly UserManager<ApplicationUser> _userManager;
-	private readonly TimeProvider _timeProvider; // NUEVO
+	private readonly TimeProvider _timeProvider;
 
 	public EventsController(
 			ILogger<EventsController> logger,
 			ApplicationDbContext context,
 			UserManager<ApplicationUser> userManager,
-			TimeProvider timeProvider) // NUEVO
+			TimeProvider timeProvider)
 	{
 		_logger = logger;
 		_context = context;
 		_userManager = userManager;
-		_timeProvider = timeProvider; // NUEVO
+		_timeProvider = timeProvider;
 	}
 
 	// --- LECCIÓN 3: Catálogo Público ---
@@ -79,15 +79,40 @@ public class EventsController : Controller
 		return View(viewModel);
 	}
 
-	// --- LECCIÓN 2/6: Detalles (Publicados o Cancelados) ---
+	// --- LECCIÓN 2 / 7: Detalles con Disponibilidad ---
+	[HttpGet]
 	public async Task<IActionResult> Details(int id)
 	{
 		var eventItem = await _context.Events
-				.AsNoTracking().Include(e => e.Category).Include(e => e.Organizer)
-				.SingleOrDefaultAsync(e => e.Id == id && (e.Status == EventStatus.Published || e.Status == EventStatus.Cancelled));
+				.AsNoTracking()
+				.Include(e => e.Category)
+				.Include(e => e.Organizer)
+				.FirstOrDefaultAsync(e => e.Id == id &&
+						(e.Status == EventStatus.Published || e.Status == EventStatus.Cancelled));
 
 		if (eventItem is null) return EventNotFound();
-		return View(eventItem);
+
+		var currentRegistrationCount = await _context.Registrations.CountAsync(r => r.EventId == eventItem.Id);
+		var isCurrentUserRegistered = false;
+
+		if (User.Identity?.IsAuthenticated == true)
+		{
+			var currentUser = await _userManager.GetUserAsync(User);
+			if (currentUser is not null)
+			{
+				isCurrentUserRegistered = await _context.Registrations.AnyAsync(r => r.EventId == eventItem.Id && r.UserId == currentUser.Id);
+			}
+		}
+
+		var model = new EventDetailsViewModel
+		{
+			EventItem = eventItem,
+			CurrentRegistrationCount = currentRegistrationCount,
+			RemainingCapacity = Math.Max(0, eventItem.Capacity - currentRegistrationCount),
+			IsCurrentUserRegistered = isCurrentUserRegistered
+		};
+
+		return View(model);
 	}
 
 	// --- LECCIÓN 5: Panel del Organizador ---
@@ -232,7 +257,7 @@ public class EventsController : Controller
 		return View(eventItem);
 	}
 
-	// --- LECCIÓN 6: Eliminación Definitiva (POST) ---
+	// --- LECCIÓN 7: Eliminación Definitiva (POST) con protección de registros ---
 	[HttpPost]
 	[Authorize(Roles = RoleNames.Organizer)]
 	[ValidateAntiForgeryToken]
@@ -241,22 +266,41 @@ public class EventsController : Controller
 		var organizer = await _userManager.GetUserAsync(User);
 		if (organizer is null) return Challenge();
 
-		var eventItem = await _context.Events.FirstOrDefaultAsync(item => item.Id == id && item.OrganizerId == organizer.Id);
-		if (eventItem is null) return EventNotFound();
+		await using var transaction = await _context.Database.BeginTransactionAsync();
+
+		var eventItem = await LoadOwnedEventForUpdateAsync(id, organizer.Id);
+
+		if (eventItem is null)
+		{
+			await transaction.RollbackAsync();
+			return EventNotFound();
+		}
 
 		if (eventItem.Status != EventStatus.Draft)
 		{
+			await transaction.RollbackAsync();
 			TempData["ErrorMessage"] = "Only a Draft Event can be permanently deleted.";
+			return RedirectToAction(nameof(Manage));
+		}
+
+		var hasCurrentRegistrations = await _context.Registrations.AnyAsync(r => r.EventId == eventItem.Id);
+
+		if (hasCurrentRegistrations)
+		{
+			await transaction.RollbackAsync();
+			TempData["ErrorMessage"] = "This Draft Event cannot be deleted while current Registrations exist.";
 			return RedirectToAction(nameof(Manage));
 		}
 
 		_context.Events.Remove(eventItem);
 		await _context.SaveChangesAsync();
+		await transaction.CommitAsync();
+
 		TempData["StatusMessage"] = $"{eventItem.Title} was permanently deleted.";
 		return RedirectToAction(nameof(Manage));
 	}
 
-	// --- LECCIÓN 5/6: Editar Evento (Draft y Published) ---
+	// --- LECCIÓN 5 / 6 / 7: Editar Evento ---
 	[HttpGet]
 	[Authorize(Roles = RoleNames.Organizer)]
 	public async Task<IActionResult> Edit(int id)
@@ -301,20 +345,39 @@ public class EventsController : Controller
 		var organizer = await _userManager.GetUserAsync(User);
 		if (organizer is null) return Challenge();
 
-		var eventItem = await _context.Events.FirstOrDefaultAsync(item => item.Id == id && item.OrganizerId == organizer.Id);
-		if (eventItem is null) return EventNotFound();
+		await using var transaction = await _context.Database.BeginTransactionAsync();
+
+		var eventItem = await LoadOwnedEventForUpdateAsync(id, organizer.Id);
+
+		if (eventItem is null)
+		{
+			await transaction.RollbackAsync();
+			return EventNotFound();
+		}
 
 		if (eventItem.Status == EventStatus.Cancelled)
 		{
+			await transaction.RollbackAsync();
 			TempData["ErrorMessage"] = "A Cancelled Event can no longer be edited.";
 			return RedirectToAction(nameof(Manage));
 		}
 
-		if (eventItem.Status != EventStatus.Draft && eventItem.Status != EventStatus.Published) return EventNotFound();
-
 		await ValidateCategoryAsync(model);
+
+		// NUEVO: Verificar que la nueva capacidad no sea menor a los registros actuales
+		if (eventItem.Status == EventStatus.Published && model.Capacity is int proposedCapacity)
+		{
+			var currentRegistrationCount = await _context.Registrations.CountAsync(r => r.EventId == eventItem.Id);
+			if (proposedCapacity < currentRegistrationCount)
+			{
+				ModelState.AddModelError(nameof(EventInputModel.Capacity),
+						$"Capacity cannot be lower than the current registration count ({currentRegistrationCount}).");
+			}
+		}
+
 		if (!ModelState.IsValid)
 		{
+			await transaction.RollbackAsync();
 			await PopulateCategoryOptionsAsync(model);
 			return View(model);
 		}
@@ -328,11 +391,22 @@ public class EventsController : Controller
 		eventItem.Capacity = model.Capacity!.Value;
 
 		await _context.SaveChangesAsync();
+		await transaction.CommitAsync();
+
 		TempData["StatusMessage"] = $"{eventItem.Title} was updated.";
 		return RedirectToAction(nameof(Manage));
 	}
 
 	// --- Métodos Auxiliares ---
+	private Task<Event?> LoadOwnedEventForUpdateAsync(int id, string organizerId)
+	{
+		return _context.Events.FromSqlInterpolated($@"
+            SELECT *
+            FROM [Events] WITH (UPDLOCK, HOLDLOCK)
+            WHERE [Id] = {id}
+              AND [OrganizerId] = {organizerId}").SingleOrDefaultAsync();
+	}
+
 	private async Task PopulateCategoryOptionsAsync(EventInputModel model)
 	{
 		var categories = await _context.Categories.AsNoTracking().OrderBy(c => c.Name).ToListAsync();

@@ -1,24 +1,28 @@
 using CampusEvents.Data;
 using CampusEvents.Models;
+using CampusEvents.Services;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// 1. Registrar servicios base
+// Registrar servicios MVC
 builder.Services.AddControllersWithViews();
 
-// 2. Registrar el Reloj (NUEVO PARA LECCIÓN 6)
+// Registrar el Reloj (TimeProvider)
 builder.Services.AddSingleton(TimeProvider.System);
 
-// 3. Configurar la Base de Datos
+// Registrar el Servicio de Registro (Lección 7)
+builder.Services.AddScoped<RegistrationService>();
+
+// Configurar conexión a base de datos
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection")
     ?? throw new InvalidOperationException("Connection string 'DefaultConnection' was not found.");
 
 builder.Services.AddDbContext<ApplicationDbContext>(options =>
     options.UseSqlServer(connectionString));
 
-// 4. Configurar Identity
+// Configurar Identity
 builder.Services.AddIdentity<ApplicationUser, IdentityRole>(options =>
 {
     options.User.RequireUniqueEmail = true;
@@ -31,6 +35,7 @@ builder.Services.AddIdentity<ApplicationUser, IdentityRole>(options =>
 })
 .AddEntityFrameworkStores<ApplicationDbContext>();
 
+// Configurar la ruta de Login
 builder.Services.ConfigureApplicationCookie(options =>
 {
     options.LoginPath = "/Account/Login";
@@ -38,7 +43,7 @@ builder.Services.ConfigureApplicationCookie(options =>
 
 var app = builder.Build();
 
-// 5. Middleware
+// Middleware
 if (!app.Environment.IsDevelopment())
 {
     app.UseExceptionHandler("/Home/Error");
@@ -55,7 +60,7 @@ app.MapControllerRoute(
     name: "default",
     pattern: "{controller=Home}/{action=Index}/{id?}");
 
-// 6. Datos de prueba
+// Datos de prueba
 if (app.Environment.IsDevelopment())
 {
     using var scope = app.Services.CreateScope();

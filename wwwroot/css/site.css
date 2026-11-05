@@ -438,3 +438,19 @@ select:focus-visible {
     padding-top: 0;
   }
 }
+
+/* Estilos para Mis Inscripciones (Lección 7) */
+.registration-list {
+  display: grid;
+  gap: 1rem;
+}
+
+.registration-item {
+  padding: 1rem;
+  border: 1px solid currentColor;
+  border-radius: 0.35rem;
+}
+
+.registration-item h2 {
+  margin-top: 0;
+}

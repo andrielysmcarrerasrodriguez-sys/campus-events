@@ -32,8 +32,15 @@
                         <li>
                             <a class="site-nav-link" asp-controller="Participant" asp-action="Index">Participant Area</a>
                         </li>
+                        
+                        @* NUEVO: Enlace a Mis Inscripciones (Lección 7) *@
+                        <li>
+                            <a class="site-nav-link" asp-controller="Registrations" asp-action="Mine">
+                                My Registrations
+                            </a>
+                        </li>
 
-                        @* ¡AQUÍ ESTÁ LA NUEVA LÍNEA DE LA LECCIÓN 5! *@
+                        @* Enlace para Organizadores *@
                         @if (User.IsInRole(RoleNames.Organizer))
                         {
                             <li>

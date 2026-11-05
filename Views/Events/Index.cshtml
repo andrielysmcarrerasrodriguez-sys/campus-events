@@ -6,6 +6,12 @@
 
 <h1>Upcoming Campus Events</h1>
 
+@* NUEVO: Mensaje de error cuando el registro falla (Lección 7) *@
+@if (TempData["ErrorMessage"] is string errorMessage)
+{
+	<p class="error-message" role="alert">@errorMessage</p>
+}
+
 <form asp-controller="Events" asp-action="Index" method="get" class="event-filter-form"
 			aria-label="Search and filter campus events">
 
@@ -38,13 +44,8 @@
 	</div>
 
 	<div class="event-filter-actions">
-		<button type="submit" class="event-filter-submit">
-			Apply filters
-		</button>
-
-		<a asp-controller="Events" asp-action="Index" class="event-filter-clear">
-			Clear
-		</a>
+		<button type="submit" class="button-primary">Apply filters</button>
+		<a asp-controller="Events" asp-action="Index" class="button-secondary">Clear</a>
 	</div>
 </form>
 
