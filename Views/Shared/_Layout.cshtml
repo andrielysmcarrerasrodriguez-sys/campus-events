@@ -33,18 +33,26 @@
                             <a class="site-nav-link" asp-controller="Participant" asp-action="Index">Participant Area</a>
                         </li>
                         
-                        @* NUEVO: Enlace a Mis Inscripciones (Lección 7) *@
                         <li>
                             <a class="site-nav-link" asp-controller="Registrations" asp-action="Mine">
                                 My Registrations
                             </a>
                         </li>
 
-                        @* Enlace para Organizadores *@
                         @if (User.IsInRole(RoleNames.Organizer))
                         {
                             <li>
                                 <a class="site-nav-link" asp-controller="Events" asp-action="Manage">Organizer Events</a>
+                            </li>
+                        }
+
+                        @* NUEVO: Enlace al Panel de Administración (Lección 8) *@
+                        @if (User.IsInRole(RoleNames.Administrator))
+                        {
+                            <li>
+                                <a class="site-nav-link" asp-controller="Admin" asp-action="Index">
+                                    Administration
+                                </a>
                             </li>
                         }
                     }

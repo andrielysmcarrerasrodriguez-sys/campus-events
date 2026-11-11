@@ -257,7 +257,7 @@ public class EventsController : Controller
 		return View(eventItem);
 	}
 
-	// --- LECCIÓN 7: Eliminación Definitiva (POST) con protección de registros ---
+	// --- LECCIÓN 6: Eliminación Definitiva (POST) ---
 	[HttpPost]
 	[Authorize(Roles = RoleNames.Organizer)]
 	[ValidateAntiForgeryToken]
@@ -364,7 +364,6 @@ public class EventsController : Controller
 
 		await ValidateCategoryAsync(model);
 
-		// NUEVO: Verificar que la nueva capacidad no sea menor a los registros actuales
 		if (eventItem.Status == EventStatus.Published && model.Capacity is int proposedCapacity)
 		{
 			var currentRegistrationCount = await _context.Registrations.CountAsync(r => r.EventId == eventItem.Id);
@@ -395,6 +394,49 @@ public class EventsController : Controller
 
 		TempData["StatusMessage"] = $"{eventItem.Title} was updated.";
 		return RedirectToAction(nameof(Manage));
+	}
+
+	// --- LECCIÓN 8: Ver Registros de un Evento ---
+	[HttpGet]
+	[Authorize(Roles = RoleNames.Organizer)]
+	public async Task<IActionResult> Registrations(int id)
+	{
+		var organizer = await _userManager.GetUserAsync(User);
+		if (organizer is null) return Challenge();
+
+		var hasAdministratorAccess = User.IsInRole(RoleNames.Administrator);
+		var eventInfo = await _context.Events
+				.AsNoTracking()
+				.Where(eventItem => eventItem.Id == id &&
+						(eventItem.OrganizerId == organizer.Id || hasAdministratorAccess))
+				.Select(eventItem => new { eventItem.Id, eventItem.Title, eventItem.Capacity })
+				.SingleOrDefaultAsync();
+
+		if (eventInfo is null) return EventNotFound();
+
+		var participants = await _context.Registrations
+				.AsNoTracking()
+				.Where(registration => registration.EventId == eventInfo.Id)
+				.OrderBy(registration => registration.CreatedAt)
+				.ThenBy(registration => registration.Id)
+				.Select(registration => new OrganizerRegistrationParticipantViewModel
+				{
+					DisplayName = registration.User.DisplayName,
+					Email = registration.User.Email ?? string.Empty,
+					RegisteredAt = registration.CreatedAt
+				})
+				.ToListAsync();
+
+		var count = participants.Count;
+		return View(new OrganizerRegistrationViewModel
+		{
+			EventId = eventInfo.Id,
+			EventTitle = eventInfo.Title,
+			Capacity = eventInfo.Capacity,
+			CurrentRegistrationCount = count,
+			RemainingCapacity = Math.Max(0, eventInfo.Capacity - count),
+			Participants = participants
+		});
 	}
 
 	// --- Métodos Auxiliares ---

@@ -63,13 +63,15 @@ else
 						<div>
 							<dt>Location</dt>
 							<dd>@eventItem.Location</dd>
-						</div> <!-- Pequeño cambio del estudiante de L5 -->
+						</div>
 					</dl>
 				</div>
 				<div class="event-actions">
 					@if (eventItem.Status == EventStatus.Draft)
 					{
 						<a asp-controller="Events" asp-action="Edit" asp-route-id="@eventItem.Id" class="button-secondary">Edit</a>
+						<a asp-controller="Events" asp-action="Registrations" asp-route-id="@eventItem.Id"
+							 class="button-secondary">Registrations</a>
 						@if (eventItem.StartDateTime > now)
 						{
 							<form asp-controller="Events" asp-action="Publish" asp-route-id="@eventItem.Id" method="post"
@@ -83,6 +85,8 @@ else
 					{
 						<a asp-action="Details" asp-route-id="@eventItem.Id" class="button-secondary">View Details</a>
 						<a asp-controller="Events" asp-action="Edit" asp-route-id="@eventItem.Id" class="button-secondary">Edit</a>
+						<a asp-controller="Events" asp-action="Registrations" asp-route-id="@eventItem.Id"
+							 class="button-secondary">Registrations</a>
 						@if (eventItem.StartDateTime > now)
 						{
 							<form asp-controller="Events" asp-action="Cancel" asp-route-id="@eventItem.Id" method="post"
@@ -94,6 +98,8 @@ else
 					else if (eventItem.Status == EventStatus.Cancelled)
 					{
 						<a asp-action="Details" asp-route-id="@eventItem.Id" class="button-secondary">View Details</a>
+						<a asp-controller="Events" asp-action="Registrations" asp-route-id="@eventItem.Id"
+							 class="button-secondary">Registrations</a>
 					}
 				</div>
 			</article>

@@ -6,14 +6,15 @@ namespace CampusEvents.Data;
 
 public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
 {
+	// NUEVO: Colación para comparar nombres sin distinguir mayúsculas/minúsculas
+	public const string CategoryNameCollation = "SQL_Latin1_General_CP1_CI_AS";
+
 	public ApplicationDbContext(DbContextOptions<ApplicationDbContext> options) : base(options)
 	{
 	}
 
 	public DbSet<Category> Categories => Set<Category>();
 	public DbSet<Event> Events => Set<Event>();
-
-	// NUEVO: DbSet para los registros
 	public DbSet<Registration> Registrations => Set<Registration>();
 
 	protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -25,9 +26,15 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
 			entity.Property(user => user.DisplayName).IsRequired();
 		});
 
+		// ACTUALIZADO: Configuración de Category con índice único y colación
 		modelBuilder.Entity<Category>(entity =>
 		{
-			entity.Property(category => category.Name).IsRequired();
+			entity.Property(category => category.Name)
+							.IsRequired()
+							.HasMaxLength(100)
+							.UseCollation(CategoryNameCollation);
+
+			entity.HasIndex(category => category.Name).IsUnique();
 		});
 
 		modelBuilder.Entity<Event>(entity =>
@@ -53,7 +60,6 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
 				});
 		});
 
-		// NUEVO: Configuración de la tabla Registration
 		modelBuilder.Entity<Registration>(entity =>
 		{
 			entity.HasOne(registration => registration.User)
