@@ -7,35 +7,37 @@ public static class DbInitializer
 {
 	private const string OrganizerId = "seed-organizer-001";
 
-	public static async Task SeedAsync(ApplicationDbContext context)
+	public static async Task SeedAsync(ApplicationDbContext context, TimeProvider timeProvider)
 	{
-		if (await context.Events.AnyAsync())
+		var organizer = await context.Users.SingleOrDefaultAsync(user => user.Id == OrganizerId);
+		if (organizer is null)
 		{
-			return;
+			organizer = new ApplicationUser { Id = OrganizerId, DisplayName = "Campus Events Office" };
+			context.Users.Add(organizer);
 		}
 
-		var organizer = new ApplicationUser
+		async Task<Category> EnsureCategoryAsync(string name)
 		{
-			Id = OrganizerId,
-			DisplayName = "Campus Events Office"
-		};
+			var existing = await context.Categories.SingleOrDefaultAsync(category => category.Name == name);
+			if (existing is not null) return existing;
+			var category = new Category { Name = name };
+			context.Categories.Add(category);
+			return category;
+		}
 
-		var academic = new Category { Name = "Academic" };
-		var social = new Category { Name = "Social" };
-		var career = new Category { Name = "Career" };
-
-		context.Users.Add(organizer);
-		context.Categories.AddRange(academic, social, career);
-
+		var academic = await EnsureCategoryAsync("Academic");
+		var social = await EnsureCategoryAsync("Social");
+		var career = await EnsureCategoryAsync("Career");
 		await context.SaveChangesAsync();
 
-		var createdAt = DateTime.Now;
+		var createdAt = timeProvider.GetLocalNow().DateTime;
+		var today = createdAt.Date;
 
-		var libraryStart = DateTime.Today.AddDays(3).AddHours(18);
-		var careerStart = DateTime.Today.AddDays(5).AddHours(12);
-		var draftStart = DateTime.Today.AddDays(7).AddHours(15);
-		var cancelledStart = DateTime.Today.AddDays(9).AddHours(20);
-		var pastStart = DateTime.Today.AddDays(-10).AddHours(13);
+		var libraryStart = today.AddDays(30).AddHours(18);
+		var careerStart = today.AddDays(50).AddHours(12);
+		var draftStart = today.AddDays(70).AddHours(15);
+		var cancelledStart = today.AddDays(90).AddHours(20);
+		var pastStart = today.AddDays(-10).AddHours(13);
 
 		var events = new[]
 		{
@@ -106,8 +108,16 @@ public static class DbInitializer
 						}
 				};
 
-		context.Events.AddRange(events);
+		var existingTitles = (await context.Events.AsNoTracking()
+				.Where(item => item.OrganizerId == OrganizerId)
+				.Select(item => item.Title)
+				.ToListAsync()).ToHashSet(StringComparer.Ordinal);
 
-		await context.SaveChangesAsync();
+		var missingEvents = events.Where(item => !existingTitles.Contains(item.Title)).ToList();
+		if (missingEvents.Count > 0)
+		{
+			context.Events.AddRange(missingEvents);
+			await context.SaveChangesAsync();
+		}
 	}
 }

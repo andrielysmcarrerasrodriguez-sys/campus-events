@@ -1,6 +1,7 @@
 using CampusEvents.Data;
 using CampusEvents.Models;
 using CampusEvents.Security;
+using CampusEvents.ViewModels;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -12,6 +13,7 @@ public class AdminController : Controller
 {
 	private readonly ApplicationDbContext _context;
 	private readonly TimeProvider _timeProvider;
+	private const int DefaultPageSize = 10;
 
 	public AdminController(ApplicationDbContext context, TimeProvider timeProvider)
 	{
@@ -23,16 +25,44 @@ public class AdminController : Controller
 	public IActionResult Index() => View();
 
 	[HttpGet]
-	public async Task<IActionResult> Events()
+	public async Task<IActionResult> Events(int? page, int? pageSize)
 	{
-		var events = await _context.Events
+		var currentPage = page.GetValueOrDefault(1);
+		if (currentPage < 1) currentPage = 1;
+
+		var currentPageSize = pageSize.GetValueOrDefault(DefaultPageSize);
+		if (currentPageSize != 10 && currentPageSize != 25 && currentPageSize != 50)
+		{
+			currentPageSize = DefaultPageSize;
+		}
+
+		var query = _context.Events
 				.AsNoTracking()
-				.Include(eventItem => eventItem.Category)
-				.Include(eventItem => eventItem.Organizer)
-				.OrderBy(eventItem => eventItem.StartDateTime)
-				.ThenBy(eventItem => eventItem.Id)
+				.Include(e => e.Category)
+				.Include(e => e.Organizer)
+				.OrderBy(e => e.StartDateTime)
+				.ThenBy(e => e.Id);
+
+		var totalCount = await query.CountAsync();
+		var totalPages = (int)Math.Ceiling(totalCount / (double)currentPageSize);
+		if (totalPages > 0 && currentPage > totalPages) currentPage = totalPages;
+		if (totalPages == 0) currentPage = 1;
+
+		var events = await query
+				.Skip((currentPage - 1) * currentPageSize)
+				.Take(currentPageSize)
 				.ToListAsync();
-		return View(events);
+
+		var viewModel = new AdminEventsViewModel
+		{
+			Events = events,
+			CurrentPage = currentPage,
+			PageSize = currentPageSize,
+			TotalCount = totalCount,
+			TotalPages = totalPages
+		};
+
+		return View(viewModel);
 	}
 
 	[HttpPost]

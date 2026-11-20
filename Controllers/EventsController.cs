@@ -36,7 +36,7 @@ public class EventsController : Controller
 	// --- LECCIÓN 3: Catálogo Público ---
 	public async Task<IActionResult> Index(string? search, int? categoryId, int? page)
 	{
-		var now = DateTime.Now;
+		var now = _timeProvider.GetLocalNow().DateTime;
 		IQueryable<Event> query = _context.Events
 				.AsNoTracking()
 				.Include(e => e.Category)
@@ -398,7 +398,7 @@ public class EventsController : Controller
 
 	// --- LECCIÓN 8: Ver Registros de un Evento ---
 	[HttpGet]
-	[Authorize(Roles = RoleNames.Organizer)]
+	[Authorize(Roles = RoleNames.Organizer + "," + RoleNames.Administrator)]
 	public async Task<IActionResult> Registrations(int id)
 	{
 		var organizer = await _userManager.GetUserAsync(User);
