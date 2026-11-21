@@ -36,6 +36,8 @@ public class EventsController : Controller
 	// --- LECCIÓN 3: Catálogo Público ---
 	public async Task<IActionResult> Index(string? search, int? categoryId, int? page)
 	{
+		_logger.LogInformation("Handling request for the CEMS Events page.");
+
 		var now = _timeProvider.GetLocalNow().DateTime;
 		IQueryable<Event> query = _context.Events
 				.AsNoTracking()

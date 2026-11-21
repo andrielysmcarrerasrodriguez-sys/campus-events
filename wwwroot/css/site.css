@@ -20,13 +20,16 @@ a {
   color: #174ea6;
 }
 
+
 a:focus-visible,
 button:focus-visible,
 input:focus-visible,
-select:focus-visible {
+select:focus-visible,
+textarea:focus-visible {
   outline: 3px solid #7aa7e8;
   outline-offset: 2px;
 }
+
 
 .site-shell {
   width: min(72rem, calc(100% - 2rem));
