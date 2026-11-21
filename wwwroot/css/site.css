@@ -20,16 +20,13 @@ a {
   color: #174ea6;
 }
 
-
 a:focus-visible,
 button:focus-visible,
 input:focus-visible,
-select:focus-visible,
-textarea:focus-visible {
+select:focus-visible {
   outline: 3px solid #7aa7e8;
   outline-offset: 2px;
 }
-
 
 .site-shell {
   width: min(72rem, calc(100% - 2rem));
@@ -222,7 +219,8 @@ textarea:focus-visible {
 /* Estilos del Catálogo (Lección 3) */
 .event-filter-form {
   display: grid;
-  grid-template-columns: minmax(0, 5fr) minmax(0, 4fr) minmax(0, 2fr) minmax(0, 3fr);
+  grid-template-columns:
+    minmax(15rem, 2fr) minmax(12rem, 1fr) minmax(9rem, auto) minmax(14rem, auto);
   gap: 1rem;
   margin-bottom: 1.5rem;
   align-items: start;
@@ -420,7 +418,20 @@ textarea:focus-visible {
   gap: 0.75rem;
 }
 
-/* Responsive */
+/* Responsive - Lección 3 */
+
+/* Pantallas medianas: dos columnas */
+@media (max-width: 64rem) {
+  .event-filter-form {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .event-filter-actions {
+    padding-top: 0;
+  }
+}
+
+/* Pantallas pequeñas: una columna */
 @media (max-width: 48rem) {
 
   .site-header-inner,
