@@ -285,7 +285,8 @@ public class EventsController : Controller
 			EndDateTime = model.EndDateTime!.Value,
 			Capacity = model.Capacity!.Value,
 			OrganizerId = organizer.Id,
-			Status = EventStatus.Draft
+			Status = EventStatus.Draft,
+			CreatedAt = _timeProvider.GetLocalNow().DateTime
 		};
 
 		_context.Events.Add(eventItem);
@@ -309,10 +310,9 @@ public class EventsController : Controller
 			return Challenge();
 		}
 
-		var eventItem = await _context.Events
-				.FirstOrDefaultAsync(item =>
-						item.Id == id &&
-						item.OrganizerId == organizer.Id);
+		await using var transaction = await _context.Database.BeginTransactionAsync();
+
+		var eventItem = await LoadOwnedEventForUpdateAsync(id, organizer.Id);
 
 		if (eventItem is null)
 		{
@@ -340,6 +340,7 @@ public class EventsController : Controller
 		eventItem.Status = EventStatus.Published;
 
 		await _context.SaveChangesAsync();
+		await transaction.CommitAsync();
 
 		TempData["StatusMessage"] =
 				$"{eventItem.Title} was published.";
@@ -361,10 +362,9 @@ public class EventsController : Controller
 			return Challenge();
 		}
 
-		var eventItem = await _context.Events
-				.FirstOrDefaultAsync(item =>
-						item.Id == id &&
-						item.OrganizerId == organizer.Id);
+		await using var transaction = await _context.Database.BeginTransactionAsync();
+
+		var eventItem = await LoadOwnedEventForUpdateAsync(id, organizer.Id);
 
 		if (eventItem is null)
 		{
@@ -392,6 +392,7 @@ public class EventsController : Controller
 		eventItem.Status = EventStatus.Cancelled;
 
 		await _context.SaveChangesAsync();
+		await transaction.CommitAsync();
 
 		TempData["StatusMessage"] =
 				$"{eventItem.Title} was cancelled.";

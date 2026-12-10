@@ -9,6 +9,18 @@
 }
 
 <h1>Administrator Event Oversight</h1>
+<form asp-controller="Admin" asp-action="Events" method="get" aria-label="Administrator Event page size">
+    <input type="hidden" name="page" value="1" />
+    <label for="adminPageSize">Events per page</label>
+    <select id="adminPageSize" name="pageSize">
+        @foreach (var size in Model.PageSizeOptions)
+        {
+            <option value="@size" selected="@(size == Model.PageSize)">@size</option>
+        }
+    </select>
+    <button type="submit">Apply page size</button>
+</form>
+
 
 @if (TempData["StatusMessage"] is string statusMessage)
 {
@@ -72,7 +84,9 @@ else
 					{
 						<form asp-controller="Admin" asp-action="CancelEvent" asp-route-id="@eventItem.Id" method="post"
 									asp-antiforgery="true">
-							<button type="submit" class="button-danger">Cancel Event</button>
+							<input type="hidden" name="page" value="@Model.CurrentPage" />
+                            <input type="hidden" name="pageSize" value="@Model.PageSize" />
+                            <button type="submit" class="button-danger">Cancel Event</button>
 						</form>
 					}
 				</article>
