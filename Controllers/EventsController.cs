@@ -623,8 +623,7 @@ public class EventsController : Controller
 	// --- LECCIÓN 8: Ver Registros de un Evento ---
 
 	[HttpGet]
-	[Authorize(
-			Roles = RoleNames.Organizer + "," + RoleNames.Administrator)]
+	[Authorize(Roles = RoleNames.Organizer)]
 	public async Task<IActionResult> Registrations(int id)
 	{
 		var organizer = await _userManager.GetUserAsync(User);

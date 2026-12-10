@@ -62,7 +62,7 @@ else
 					</div>
 				</dl>
 
-				@if (User.IsInRole(RoleNames.Organizer) || User.IsInRole(RoleNames.Administrator))
+				@if (User.IsInRole(RoleNames.Organizer))
 				{
 					<a asp-controller="Events" asp-action="Registrations" asp-route-id="@eventItem.Id" class="button-secondary">View
 						Registrations</a>
