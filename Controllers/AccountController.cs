@@ -31,7 +31,11 @@ public class AccountController : Controller
 		var user = new ApplicationUser { UserName = model.Email, Email = model.Email, DisplayName = model.DisplayName };
 		var result = await _userManager.CreateAsync(user, model.Password);
 
-		if (result.Succeeded) return RedirectToAction("Index", "Events");
+		if (result.Succeeded)
+		{
+			TempData["AccountNotice"] = "Account created. Sign in to continue.";
+			return RedirectToAction("Index", "Events");
+		}
 
 		foreach (var error in result.Errors) ModelState.AddModelError(string.Empty, error.Description);
 		return View(model);
@@ -67,5 +71,13 @@ public class AccountController : Controller
 	{
 		await _signInManager.SignOutAsync();
 		return RedirectToAction("Index", "Events");
+	}
+
+	[HttpGet]
+	[Authorize]
+	public IActionResult AccessDenied()
+	{
+		Response.StatusCode = StatusCodes.Status403Forbidden;
+		return View();
 	}
 }

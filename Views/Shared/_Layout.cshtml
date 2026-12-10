@@ -95,6 +95,10 @@
     </header>
 
     <main class="site-shell page-content">
+        @if (TempData["AccountNotice"] is string accountNotice)
+        {
+            <p class="account-notice" role="status">@accountNotice</p>
+        }
         @RenderBody()
     </main>
 

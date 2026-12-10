@@ -2,6 +2,8 @@
 using CampusEvents.Data;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace CampusEvents.Tests;
 
@@ -37,7 +39,7 @@ public sealed class IsolatedSqlServerDatabase : IAsyncDisposable
 		return new ApplicationDbContext(options);
 	}
 
-	public static async Task<IsolatedSqlServerDatabase> CreateAsync()
+	public static async Task<IsolatedSqlServerDatabase> CreateAsync(bool legacyCatalogOnly = false)
 	{
 		string raw = Environment.GetEnvironmentVariable("CEMS_TEST_SQLSERVER")
 				?? DefaultMasterConnection;
@@ -72,7 +74,14 @@ public sealed class IsolatedSqlServerDatabase : IAsyncDisposable
 			database._migrationAttempted = true;
 
 			await using var context = database.CreateContext();
-			await context.Database.MigrateAsync();
+			if (legacyCatalogOnly)
+			{
+				await context.GetService<IMigrator>().MigrateAsync("20260922022425_InitialCemsCatalog");
+			}
+			else
+			{
+				await context.Database.MigrateAsync();
+			}
 
 			return database;
 		}
