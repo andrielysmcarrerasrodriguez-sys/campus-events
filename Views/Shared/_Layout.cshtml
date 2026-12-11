@@ -32,12 +32,27 @@
                         <li>
                             <a class="site-nav-link" asp-controller="Participant" asp-action="Index">Participant Area</a>
                         </li>
+                        
+                        <li>
+                            <a class="site-nav-link" asp-controller="Registrations" asp-action="Mine">
+                                My Registrations
+                            </a>
+                        </li>
 
-                        @* ¡AQUÍ ESTÁ LA NUEVA LÍNEA DE LA LECCIÓN 5! *@
                         @if (User.IsInRole(RoleNames.Organizer))
                         {
                             <li>
                                 <a class="site-nav-link" asp-controller="Events" asp-action="Manage">Organizer Events</a>
+                            </li>
+                        }
+
+                        @* NUEVO: Enlace al Panel de Administración (Lección 8) *@
+                        @if (User.IsInRole(RoleNames.Administrator))
+                        {
+                            <li>
+                                <a class="site-nav-link" asp-controller="Admin" asp-action="Index">
+                                    Administration
+                                </a>
                             </li>
                         }
                     }
@@ -80,6 +95,10 @@
     </header>
 
     <main class="site-shell page-content">
+        @if (TempData["AccountNotice"] is string accountNotice)
+        {
+            <p class="account-notice" role="status">@accountNotice</p>
+        }
         @RenderBody()
     </main>
 
