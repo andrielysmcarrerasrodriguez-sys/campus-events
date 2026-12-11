@@ -60,7 +60,7 @@ jobs:
         run: dotnet test .\tests\CampusEvents.Tests\CampusEvents.Tests.csproj -c Release --no-build --no-restore --logger "trx;LogFileName=CemsCi.trx" --results-directory .\test-results
       - name: Retain test evidence even after failure
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: cems-test-results-${{ github.run_id }}
           path: test-results/*.trx
@@ -94,7 +94,7 @@ jobs:
           "package-sha256=$digest" >> $env:GITHUB_OUTPUT
           "Commit: $env:GITHUB_SHA; ZIP SHA-256: $digest" >> $env:GITHUB_STEP_SUMMARY
       - name: Upload tested Release package
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: cems-release-${{ github.sha }}
           path: |
