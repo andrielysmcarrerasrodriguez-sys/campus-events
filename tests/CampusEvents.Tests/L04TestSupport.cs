@@ -2,6 +2,7 @@ using System.Net;
 using System.Text.RegularExpressions;
 using CampusEvents.Data;
 using CampusEvents.Models;
+using CampusEvents.Security;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Identity;
@@ -23,7 +24,7 @@ internal static class L04TestSupport
     internal const string Password = "FixtureOnly-Password1!";
     internal const string Email = "student@example.test";
 
-    internal static WebApplicationFactory<Program> CreateHost(IsolatedSqlServerDatabase database)
+    internal static WebApplicationFactory<Program> CreateHost(IsolatedSqlServerDatabase database, bool isolateAccountBudget = true)
     {
         var directory = new DirectoryInfo(AppContext.BaseDirectory);
         while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "CampusEvents.csproj")))
@@ -40,6 +41,9 @@ internal static class L04TestSupport
                 new Dictionary<string, string?> { ["ConnectionStrings:DefaultConnection"] = database.ConnectionString }));
             builder.ConfigureTestServices(services =>
             {
+                // Existing business tests keep their own scope; dedicated L09 HTTP tests exercise the real budgets.
+                if (isolateAccountBudget)
+                    services.Configure<AccountPostRateLimitOptions>(options => options.PermitLimit = 1000);
                 services.RemoveAll<DbContextOptions<ApplicationDbContext>>();
                 services.RemoveAll<ApplicationDbContext>();
                 services.AddDbContext<ApplicationDbContext>(options => options.UseSqlServer(database.ConnectionString));

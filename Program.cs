@@ -1,14 +1,57 @@
 using CampusEvents.Data;
 using CampusEvents.Models;
 using CampusEvents.Services;
+using CampusEvents.Security;
+using Microsoft.AspNetCore.HttpLogging;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
+using System.Globalization;
+using System.Threading.RateLimiting;
 
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddControllersWithViews();
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<RegistrationService>();
+
+builder.Services.AddOptions<AccountPostRateLimitOptions>()
+    .Bind(builder.Configuration.GetSection("AccountRateLimit"))
+    .Validate(options => options.PermitLimit > 0 && options.Window > TimeSpan.Zero,
+        "Account request limits must have a positive budget and window.")
+    .ValidateOnStart();
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddPolicy(AccountPostRateLimitOptions.PolicyName, context =>
+    {
+        var limits = context.RequestServices.GetRequiredService<IOptions<AccountPostRateLimitOptions>>().Value;
+        return RateLimitPartition.GetFixedWindowLimiter(
+            (context.Request.Path.Value?.ToLowerInvariant(), context.Connection.RemoteIpAddress?.ToString() ?? "unknown"),
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = limits.PermitLimit, Window = limits.Window,
+                QueueLimit = 0, AutoReplenishment = true
+            });
+    });
+    options.OnRejected = async (context, cancellationToken) =>
+    {
+        context.HttpContext.Response.StatusCode = StatusCodes.Status429TooManyRequests;
+        context.HttpContext.Response.ContentType = "text/plain; charset=utf-8";
+        if (context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter))
+            context.HttpContext.Response.Headers.RetryAfter =
+                Math.Max(1, (int)Math.Ceiling(retryAfter.TotalSeconds)).ToString(CultureInfo.InvariantCulture);
+        await context.HttpContext.Response.WriteAsync("Too many attempts. Please try again later.", cancellationToken);
+    };
+});
+builder.Services.AddHttpLogging(options =>
+{
+    options.LoggingFields = HttpLoggingFields.RequestMethod | HttpLoggingFields.RequestPath |
+        HttpLoggingFields.ResponseStatusCode | HttpLoggingFields.Duration;
+    options.CombineLogs = true;
+});
+builder.Services.AddHttpLoggingInterceptor<SafeHttpLoggingInterceptor>();
 
 var connectionString = builder.Configuration
     .GetConnectionString("DefaultConnection")
@@ -38,6 +81,8 @@ builder.Services.ConfigureApplicationCookie(options =>
 
 var app = builder.Build();
 
+app.UseHttpLogging();
+
 if (!app.Environment.IsDevelopment())
 {
     app.UseExceptionHandler("/Home/Error");
@@ -47,6 +92,12 @@ if (!app.Environment.IsDevelopment())
 app.UseHttpsRedirection();
 app.UseStaticFiles();
 app.UseRouting();
+app.Use(async (context, next) =>
+{
+    SafeHttpLoggingInterceptor.CaptureRoute(context);
+    await next(context);
+});
+app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 
