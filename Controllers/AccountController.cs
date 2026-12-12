@@ -1,8 +1,10 @@
 using CampusEvents.Models;
+using CampusEvents.Security;
 using CampusEvents.ViewModels;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace CampusEvents.Controllers;
 
@@ -23,6 +25,7 @@ public class AccountController : Controller
 
 	[HttpPost]
 	[AllowAnonymous]
+	[EnableRateLimiting(AccountPostRateLimitOptions.PolicyName)]
 	[ValidateAntiForgeryToken]
 	public async Task<IActionResult> Register(RegisterViewModel model)
 	{
@@ -31,7 +34,11 @@ public class AccountController : Controller
 		var user = new ApplicationUser { UserName = model.Email, Email = model.Email, DisplayName = model.DisplayName };
 		var result = await _userManager.CreateAsync(user, model.Password);
 
-		if (result.Succeeded) return RedirectToAction("Index", "Events");
+		if (result.Succeeded)
+		{
+			TempData["AccountNotice"] = "Account created. Sign in to continue.";
+			return RedirectToAction("Index", "Events");
+		}
 
 		foreach (var error in result.Errors) ModelState.AddModelError(string.Empty, error.Description);
 		return View(model);
@@ -43,6 +50,7 @@ public class AccountController : Controller
 
 	[HttpPost]
 	[AllowAnonymous]
+	[EnableRateLimiting(AccountPostRateLimitOptions.PolicyName)]
 	[ValidateAntiForgeryToken]
 	public async Task<IActionResult> Login(LoginViewModel model)
 	{
@@ -67,5 +75,13 @@ public class AccountController : Controller
 	{
 		await _signInManager.SignOutAsync();
 		return RedirectToAction("Index", "Events");
+	}
+
+	[HttpGet]
+	[Authorize]
+	public IActionResult AccessDenied()
+	{
+		Response.StatusCode = StatusCodes.Status403Forbidden;
+		return View();
 	}
 }

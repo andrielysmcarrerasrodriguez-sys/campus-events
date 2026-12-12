@@ -1,0 +1,127 @@
+name: CEMS Azure Deploy (manual, disabled by default)
+
+# No push trigger. Preparing this file does not activate deployment.
+on:
+  workflow_dispatch:
+    inputs:
+      deploy:
+        description: 'Deploy only after release authorization and Production review'
+        required: true
+        type: boolean
+        default: false
+      environment:
+        description: 'Protected deployment environment'
+        required: true
+        type: choice
+        options: [Production]
+        default: Production
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cems-production
+  cancel-in-progress: false
+
+jobs:
+  ci:
+    uses: ./.github/workflows/cems-ci.yml
+    permissions:
+      contents: read
+
+  production-gate:
+    needs: ci
+    if: github.ref == 'refs/heads/main' && inputs.environment == 'Production' && inputs.deploy && vars.CEMS_DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+      deployments: read
+    steps:
+      - name: Require an existing protected Production environment
+        uses: actions/github-script@v9
+        with:
+          script: |
+            const { data: environment } = await github.rest.repos.getEnvironment({
+              owner: context.repo.owner, repo: context.repo.repo, environment_name: 'Production'
+            });
+            const review = (environment.protection_rules || []).find(rule => rule.type === 'required_reviewers');
+            if (!review || !(review.reviewers || []).length || review.prevent_self_review !== true ||
+                environment.can_admins_bypass !== false) {
+              core.setFailed('Configure Production reviewers, prevent self-review and disallow administrator bypass. No deployment.');
+              return;
+            }
+            if (environment.deployment_branch_policy?.custom_branch_policies !== true) {
+              core.setFailed('Production requires a custom deployment policy restricted to main.');
+              return;
+            }
+            const { data: policies } = await github.rest.repos.listDeploymentBranchPolicies({
+              owner: context.repo.owner, repo: context.repo.repo, environment_name: 'Production'
+            });
+            const rules = policies.branch_policies || [];
+            if (rules.length !== 1 || rules[0].name !== 'main' || rules[0].type !== 'branch') {
+              core.setFailed('Only main branch deployments may be allowed, without wildcards or tags.');
+            }
+
+  deploy:
+    needs: [ci, production-gate]
+    if: github.ref == 'refs/heads/main' && inputs.environment == 'Production' && inputs.deploy && vars.CEMS_DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: ${{ inputs.environment }}
+      url: https://${{ vars.AZURE_WEBAPP_HOSTNAME }}
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      AZURE_WEBAPP_NAME: ${{ vars.AZURE_WEBAPP_NAME }}
+      AZURE_WEBAPP_HOSTNAME: ${{ vars.AZURE_WEBAPP_HOSTNAME }}
+      EXPECTED_SHA: ${{ needs.ci.outputs.source-sha }}
+      EXPECTED_DIGEST: ${{ needs.ci.outputs.package-sha256 }}
+    steps:
+      - name: Validate nonsecret release settings
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$AZURE_WEBAPP_NAME" =~ ^[a-zA-Z0-9][a-zA-Z0-9-]{0,58}[a-zA-Z0-9]$ ]]
+          [[ "$EXPECTED_SHA" == "$GITHUB_SHA" ]]
+          [[ "$EXPECTED_DIGEST" =~ ^[A-Fa-f0-9]{64}$ ]]
+      - name: Download only this run's tested artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ needs.ci.outputs.artifact-name }}
+          path: deploy_package
+      - name: Verify source revision and package integrity
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib, json, os
+          from pathlib import Path
+          root = Path("deploy_package")
+          metadata = json.loads((root / "release-metadata.json").read_text(encoding="utf-8-sig"))
+          assert metadata["sourceSha"] == os.environ["EXPECTED_SHA"] == os.environ["GITHUB_SHA"]
+          assert metadata["package"] == "cems-release.zip"
+          digest = hashlib.sha256((root / "cems-release.zip").read_bytes()).hexdigest()
+          assert digest.lower() == os.environ["EXPECTED_DIGEST"].lower() == metadata["packageSha256"].lower()
+          PY
+      - name: Authenticate with Production-scoped OIDC
+        uses: azure/login@v3
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Deploy the tested ZIP (no database migration)
+        uses: azure/webapps-deploy@v3
+        with:
+          app-name: ${{ vars.AZURE_WEBAPP_NAME }}
+          package: ./deploy_package/cems-release.zip
+      - name: Check HTTPS catalog
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --show-error --silent --location --proto '=https' --proto-redir '=https' \
+            --retry 8 --retry-delay 10 --retry-connrefused --max-time 35 \
+            "https://$AZURE_WEBAPP_HOSTNAME/Events" --output /dev/null
+          echo "Deployed commit: $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"

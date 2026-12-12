@@ -480,3 +480,34 @@ $RECYCLE.BIN/
 
 # Vim temporary swap files
 *.swp
+
+# CEMS: private local files and evidence (keep source, migrations and workflows).
+*.bak
+*.trx
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+*.tmp
+*.p12
+*.p8
+*.key
+*.pem
+*.pubxml
+*.pubxml.user
+secrets.json
+appsettings.Local.json
+appsettings.*.Local.json
+appsettings.Production.local.json
+.env.*
+!.env.example
+!.env.sample
+
+# Private SQL exports and common private SSH key names.
+*.bacpac
+*.ppk
+id_rsa
+id_dsa
+id_ecdsa
+id_ed25519
