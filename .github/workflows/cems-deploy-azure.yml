@@ -70,12 +70,13 @@ jobs:
     timeout-minutes: 20
     environment:
       name: ${{ inputs.environment }}
-      url: https://${{ vars.AZURE_WEBAPP_NAME }}.azurewebsites.net
+      url: https://${{ vars.AZURE_WEBAPP_HOSTNAME }}
     permissions:
       contents: read
       id-token: write
     env:
       AZURE_WEBAPP_NAME: ${{ vars.AZURE_WEBAPP_NAME }}
+      AZURE_WEBAPP_HOSTNAME: ${{ vars.AZURE_WEBAPP_HOSTNAME }}
       EXPECTED_SHA: ${{ needs.ci.outputs.source-sha }}
       EXPECTED_DIGEST: ${{ needs.ci.outputs.package-sha256 }}
     steps:
@@ -122,5 +123,5 @@ jobs:
           set -euo pipefail
           curl --fail --show-error --silent --location --proto '=https' --proto-redir '=https' \
             --retry 8 --retry-delay 10 --retry-connrefused --max-time 35 \
-            "https://$AZURE_WEBAPP_NAME.azurewebsites.net/Events" --output /dev/null
+            "https://$AZURE_WEBAPP_HOSTNAME/Events" --output /dev/null
           echo "Deployed commit: $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
